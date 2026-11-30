@@ -20,7 +20,7 @@ const dbs = new Map<string, DatabaseSync>();
  * v10 = replies.answer/gist (layered topic context). v11 = memories.mini + profiles.abstract
  *       (selector listing). v12 = inbox_files (raw-material inbox: per-file×lens offsets).
  */
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 function migrate(d: DatabaseSync, from: number): void {
 	if (from < 1) {
@@ -104,6 +104,12 @@ function migrate(d: DatabaseSync, from: number): void {
 		// v16: cache-served tokens split out of input so cost dashboards can
 		// price them separately (cache-read is typically billed at a fraction).
 		d.exec(`ALTER TABLE token_log ADD COLUMN cached_tokens INTEGER NOT NULL DEFAULT 0`);
+	}
+	if (from < 17) {
+		// v17: 情境附言 (context note) — the narrative second-person form of
+		// preference/lesson memories, cold-generated once. Auto-injection sends
+		// the note; explicit recall-by-ids still gets full content.
+		d.exec(`ALTER TABLE memories ADD COLUMN context_note TEXT NOT NULL DEFAULT ''`);
 	}
 	if (from < 12) {
 		createInboxFiles(d);
@@ -500,6 +506,7 @@ CREATE TABLE IF NOT EXISTS memories (
   owner         TEXT NOT NULL DEFAULT 'default',
   cwd           TEXT,
   visibility    TEXT NOT NULL DEFAULT '',
+  context_note  TEXT NOT NULL DEFAULT '',
   kind          TEXT NOT NULL,
   domain        TEXT,
   summary       TEXT NOT NULL,
@@ -646,6 +653,10 @@ export function reinforceMemory(d: DatabaseSync, id: number): void {
 		`UPDATE memories SET evidence = evidence + 1, last_seen_at = ?, updated_at = ?,
 		 confidence = MIN(1.0, confidence + 0.05) WHERE id = ?`,
 	).run(now(), now(), id);
+}
+
+export function setContextNote(d: DatabaseSync, id: number, note: string): void {
+	d.prepare(`UPDATE memories SET context_note = ?, updated_at = ? WHERE id = ?`).run(note, now(), id);
 }
 
 export function setMemoryVisibility(d: DatabaseSync, id: number, visibility: "personal" | "project"): void {

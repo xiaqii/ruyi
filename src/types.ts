@@ -10,6 +10,8 @@ export interface MemoryRow {
 	cwd: string | null;
 	/** Explicit retrieval boundary; empty = legacy kind/cwd inference. */
 	visibility: MemoryVisibility | "";
+	/** 情境附言: narrative second-person form for preference/lesson; '' = not generated. */
+	context_note: string;
 	kind: MemoryKind;
 	domain: string | null;
 	summary: string;

@@ -98,6 +98,12 @@ if [ -n "$RELEASE_BRANCH" ] && [ "$RELEASE_BRANCH" != "main" ]; then
 	say "carrying $(echo "$RELEASE_COMMITS" | wc -w | tr -d ' ') commit(s) since $PREV_ON_MAIN"
 	[ -n "$RELEASE_COMMITS" ] || { say "nothing to carry onto main"; exit 1; }
 	WT="$(mktemp -d /tmp/ruyi-release-main.XXXXXX)"
+	# A leftover registration (crashed run, manual surgery) makes `worktree add`
+	# fatal — prune stale entries and drop any worktree still holding `main`.
+	git worktree prune
+	for wt in $(git worktree list --porcelain | awk '/^worktree /{wt=$2} /^branch refs\/heads\/main$/{print wt}'); do
+		[ "$wt" != "$(pwd)" ] && git worktree remove --force "$wt" 2>/dev/null
+	done
 	git worktree add -q "$WT" main
 	# Carry by DIFF, not cherry-pick: the two branches share history in different
 	# shapes (squashes, pre-release amalgam commits), so patch application is the

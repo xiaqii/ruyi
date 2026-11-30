@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.17.0] - 2026-11-30
+
+- 情境附言 (context notes): 419 preference/lesson memories now carry a narrative second-person form (能所因果 four-element structure), cold-generated on glm-5.3 with thinking disabled (2.9s vs 41s — zhipu endpoint accepts thinking:{type:disabled}). Auto-injection sends the note for preference/lesson; facts/pointers keep their raw form; explicit recall-by-ids still gets full content. Schema v17 (memories.context_note); night dream generates notes for new/refined preference/lesson entries on the dream tier; pi ADVISORY reworded: background for understanding intent, never a task
 ## [1.16.2] - 2026-11-26
 
 - Docs synced to the three-tool surface: AGENT.README/API.md/README/CC templates rewritten (single recall verb, no probe/list/get/ingest/wiki_ask); the CLAUDE.md memory-use rule installed by sync-sessions now teaches one recall call; README per-turn numbers updated to relevance-gate era; /activity documented; dashboard: probe column dropped, answers-reporting gets its own reply category, memory forgets count as writes

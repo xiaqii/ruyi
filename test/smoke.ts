@@ -100,6 +100,20 @@ ok(pcols.includes("maturity") && pcols.includes("status"), "profiles gained matu
 const legacyHits = ftsSearch(migrated, "阿里云", 5, "default");
 ok(legacyHits.length === 1, "FTS works on migrated data (CJK trigram)", `hits=${legacyHits.length}`);
 
+// ---- 2c. context notes (schema v17) -----------------------------------------
+console.log("2c. context notes: migration column + write/read round-trip");
+{
+	const ndb = getDb(join(tmp, "notes.db"));
+	const cols = (ndb.prepare("SELECT name FROM pragma_table_info('memories')").all() as { name: string }[]).map((c) => c.name);
+	ok(cols.includes("context_note"), "memories has context_note column");
+	const mid = insertMemory(ndb, { kind: "preference", summary: "测试偏好", content: "内容", origin: "user_stated", confidence: 0.9, keywords: [] }, { owner: "default", cwd: null });
+	ok(typeof mid === "number" && mid > 0, "memory inserted for note test");
+	const { setContextNote } = await import("../src/db.ts");
+	setContextNote(ndb, mid, "你拍板了测试偏好这条记忆。");
+	const row = ndb.prepare("SELECT context_note FROM memories WHERE id = ?").get(mid) as { context_note: string };
+	ok(row.context_note === "你拍板了测试偏好这条记忆。", "setContextNote persists the narrative form");
+}
+
 // ---- 2b. token accounting ----------------------------------------------------
 console.log("2b. token accounting: cached split + per-model aggregation");
 {

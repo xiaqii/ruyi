@@ -15,6 +15,7 @@ import {
 	logMemoryAction,
 	refineMemory,
 	setMemoryVisibility,
+	setContextNote,
 	reinforceMemory,
 	setDistillState,
 	supersedeMemory,
@@ -374,9 +375,35 @@ export async function explicitRemember(
 	}
 }
 
+/** Cold-generate the 情境附言 for a preference/lesson memory (its narrative
+ *  form). Runs on the dream tier; GLM-5.3 needs thinking disabled for this
+ *  short-JSON task or its reasoning burns the whole output budget (measured).
+ *  Never breaks the pipeline: failures leave context_note empty and the
+ *  memory falls back to summary+content injection. */
+async function generateContextNote(db: ReturnType<typeof getDb>, id: number, kind: string, summary: string, content: string, runId: string): Promise<void> {
+	try {
+		const { completeJson } = await import("./llm.ts");
+		const { loadPrompt } = await import("./prompts.ts");
+		const r = await completeJson<{ note?: string }>({
+			system: loadPrompt("context-note"),
+			user: `#${id} [${kind}] ${summary}\n${content}`,
+			step: "context-note",
+			runId,
+		});
+		const note = String(r?.note ?? "").trim();
+		if (note.length >= 30) setContextNote(db, id, note);
+	} catch {
+		// note generation is optional; a failed call just leaves the raw form in place
+	}
+}
+
+/** Queue of preference/lesson memories written this run, awaiting their note. */
+export type NoteQueueItem = { id: number; kind: string; summary: string; content: string };
+
 function applyActions(
 	db: ReturnType<typeof getDb>,
 	actions: MergeAction[],
+	noteQueue: NoteQueueItem[],
 	source: string,
 	runId: string,
 	report: DreamReport,
@@ -392,6 +419,9 @@ function applyActions(
 				}
 				report.new++;
 				logMemoryAction(db, runId, "NEW", { id, summary: a.candidate.summary });
+				const ck = a.candidate.kind;
+				if (ck === "preference" || ck === "lesson")
+					noteQueue.push({ id, kind: ck, summary: a.candidate.summary, content: a.candidate.content });
 				break;
 			}
 			case "REINFORCE":
@@ -405,6 +435,11 @@ function applyActions(
 				refineMemory(db, a.id, a.summary, a.content, a.keywords);
 				report.refined++;
 				logMemoryAction(db, runId, "REFINE", { id: a.id, summary: a.summary ?? a.candidate.summary });
+				{
+					const row = getMemory(db, a.id);
+					if (row && (row.kind === "preference" || row.kind === "lesson"))
+						noteQueue.push({ id: a.id, kind: row.kind, summary: row.summary, content: row.content });
+				}
 				break;
 			case "SUPERSEDE": {
 				const old = getMemory(db, a.id);
@@ -500,6 +535,7 @@ export async function runDream(opts: DreamOptions = {}): Promise<DreamReport> {
 		outputTokens: 0,
 		errors: [],
 	};
+	const noteQueue: NoteQueueItem[] = [];
 
 	const release = opts.dryRun ? () => {} : acquireLock();
 	try {
@@ -581,7 +617,7 @@ export async function runDream(opts: DreamOptions = {}): Promise<DreamReport> {
 						opts.onActions?.(file, pipeline, actions);
 					} else {
 						const scope = { owner, cwd: readSessionCwd(file) };
-						applyActions(db, actions, file, runId, report, scope);
+						applyActions(db, actions, noteQueue, file, runId, report, scope);
 						setDistillState(db, file, delta.newOffset, extracted.gist);
 					}
 					gist = extracted.gist;
@@ -708,7 +744,9 @@ export async function distillText(
 	const survivors =
 		config.dream.pipeline === "full" ? await verify(db, extracted.candidates, meta) : extracted.candidates;
 	const actions = await merge(survivors, existing, meta);
-	applyActions(db, actions, source, runId, report, scope);
+	const noteQueue: NoteQueueItem[] = [];
+	applyActions(db, actions, noteQueue, source, runId, report, scope);
+	for (const nq of noteQueue) await generateContextNote(db, nq.id, nq.kind, nq.summary, nq.content, runId);
 	return {
 		triaged: false,
 		actions: actions.length,
