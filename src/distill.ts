@@ -380,7 +380,7 @@ export async function explicitRemember(
  *  short-JSON task or its reasoning burns the whole output budget (measured).
  *  Never breaks the pipeline: failures leave context_note empty and the
  *  memory falls back to summary+content injection. */
-async function generateContextNote(db: ReturnType<typeof getDb>, id: number, kind: string, summary: string, content: string, runId: string): Promise<void> {
+export async function generateContextNote(db: ReturnType<typeof getDb>, id: number, kind: string, summary: string, content: string, runId: string): Promise<void> {
 	try {
 		const { completeJson } = await import("./llm.ts");
 		const { loadPrompt } = await import("./prompts.ts");

@@ -20,7 +20,7 @@ const dbs = new Map<string, DatabaseSync>();
  * v10 = replies.answer/gist (layered topic context). v11 = memories.mini + profiles.abstract
  *       (selector listing). v12 = inbox_files (raw-material inbox: per-file×lens offsets).
  */
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 function migrate(d: DatabaseSync, from: number): void {
 	if (from < 1) {
@@ -110,6 +110,15 @@ function migrate(d: DatabaseSync, from: number): void {
 		// preference/lesson memories, cold-generated once. Auto-injection sends
 		// the note; explicit recall-by-ids still gets full content.
 		d.exec(`ALTER TABLE memories ADD COLUMN context_note TEXT NOT NULL DEFAULT ''`);
+	}
+	if (from < 18) {
+		// v18: note provenance — the prompt/model that produced a context note
+		// can change; rows whose note_version is behind NOTE_VERSION are the
+		// backfill set, nothing else ever re-washes.
+		d.exec(`ALTER TABLE memories ADD COLUMN context_note_version INTEGER NOT NULL DEFAULT 0`);
+		// Notes imported before versioning existed were generated with the
+		// current prompt — grandfather them in, do not re-wash.
+		d.exec(`UPDATE memories SET context_note_version = 1 WHERE context_note <> ''`);
 	}
 	if (from < 12) {
 		createInboxFiles(d);
@@ -507,6 +516,7 @@ CREATE TABLE IF NOT EXISTS memories (
   cwd           TEXT,
   visibility    TEXT NOT NULL DEFAULT '',
   context_note  TEXT NOT NULL DEFAULT '',
+  context_note_version INTEGER NOT NULL DEFAULT 0,
   kind          TEXT NOT NULL,
   domain        TEXT,
   summary       TEXT NOT NULL,
@@ -655,8 +665,23 @@ export function reinforceMemory(d: DatabaseSync, id: number): void {
 	).run(now(), now(), id);
 }
 
-export function setContextNote(d: DatabaseSync, id: number, note: string): void {
-	d.prepare(`UPDATE memories SET context_note = ?, updated_at = ? WHERE id = ?`).run(note, now(), id);
+/** Current 情境附言 prompt version. Bump when the note structure/prompt
+ *  changes; backfill-notes regenerates only rows below this. */
+export const NOTE_VERSION = 1;
+
+export function setContextNote(d: DatabaseSync, id: number, note: string, version = NOTE_VERSION): void {
+	d.prepare(`UPDATE memories SET context_note = ?, context_note_version = ?, updated_at = ? WHERE id = ?`).run(note, version, now(), id);
+}
+
+/** preference/lesson memories whose note is missing or behind the current
+ *  prompt version — the lazy backfill set (never a bulk re-wash). */
+export function memoriesNeedingNotes(d: DatabaseSync, owner?: string): MemoryRow[] {
+	const sql = owner !== undefined
+		? `SELECT * FROM memories WHERE owner = ? AND status = 'active' AND kind IN ('preference','lesson') AND context_note_version < ? ORDER BY id`
+		: `SELECT * FROM memories WHERE status = 'active' AND kind IN ('preference','lesson') AND context_note_version < ? ORDER BY id`;
+	return (owner !== undefined
+		? d.prepare(sql).all(owner, NOTE_VERSION)
+		: d.prepare(sql).all(NOTE_VERSION)) as unknown as MemoryRow[];
 }
 
 export function setMemoryVisibility(d: DatabaseSync, id: number, visibility: "personal" | "project"): void {

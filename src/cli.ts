@@ -114,6 +114,33 @@ async function main(): Promise<void> {
 			break;
 		}
 
+		case "backfill-notes": {
+			// Lazy migration of 情境附言: only preference/lesson rows whose
+			// note_version is behind NOTE_VERSION are regenerated — never a bulk
+			// re-wash. Resumable (already-noted rows are skipped), sequential.
+			const { getDb, memoriesNeedingNotes, NOTE_VERSION } = await import("./db.ts");
+			const db = getDb((await import("./config.ts")).loadConfig().dbPath);
+			const rows = memoriesNeedingNotes(db);
+			console.log(`backfill-notes: ${rows.length} preference/lesson rows below NOTE_VERSION=${NOTE_VERSION}`);
+			let ok = 0, failed = 0;
+			for (const m of rows) {
+				try {
+					const { generateContextNote } = await import("./distill.ts");
+					await generateContextNote(db, m.id, m.kind, m.summary, m.content, "backfill-notes");
+					const check = db.prepare("SELECT context_note_version FROM memories WHERE id = ?").get(m.id) as { context_note_version: number };
+					if (check.context_note_version >= NOTE_VERSION) ok++;
+					else failed++;
+				} catch (e) {
+					failed++;
+					console.error(`  #${m.id} failed: ${String(e).slice(0, 120)}`);
+				}
+				if ((ok + failed) % 20 === 0) console.log(`  [${ok + failed}/${rows.length}] ok=${ok} failed=${failed}`);
+				await new Promise((r) => setTimeout(r, 400));
+			}
+			console.log(`backfill-notes: done — ${ok} noted, ${failed} failed (retry-safe: re-run picks up where it left off)`);
+			break;
+		}
+
 		case "recall": {
 			const query = rest.join(" ");
 			if (!query) {

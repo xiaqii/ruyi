@@ -12,6 +12,8 @@ export interface MemoryRow {
 	visibility: MemoryVisibility | "";
 	/** 情境附言: narrative second-person form for preference/lesson; '' = not generated. */
 	context_note: string;
+	/** Version of the note-generation prompt that produced context_note; 0 = none. */
+	context_note_version: number;
 	kind: MemoryKind;
 	domain: string | null;
 	summary: string;

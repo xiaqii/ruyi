@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.17.1] - 2026-11-30
+
+- Note versioning (schema v18): context_note_version + NOTE_VERSION stamp; notes imported before versioning are grandfathered (no re-wash); memoriesNeedingNotes() = the lazy backfill set; new CLI 'ruyi backfill-notes' — regenerates only rows behind the current note version, sequential, resumable. Upgrade story for existing users: npm i -g → migration adds empty columns → injection falls back to raw form for old memories; run backfill-notes once to wash the backlog at your own pace
 ## [1.17.0] - 2026-11-30
 
 - 情境附言 (context notes): 419 preference/lesson memories now carry a narrative second-person form (能所因果 four-element structure), cold-generated on glm-5.3 with thinking disabled (2.9s vs 41s — zhipu endpoint accepts thinking:{type:disabled}). Auto-injection sends the note for preference/lesson; facts/pointers keep their raw form; explicit recall-by-ids still gets full content. Schema v17 (memories.context_note); night dream generates notes for new/refined preference/lesson entries on the dream tier; pi ADVISORY reworded: background for understanding intent, never a task

@@ -114,6 +114,21 @@ console.log("2c. context notes: migration column + write/read round-trip");
 	ok(row.context_note === "你拍板了测试偏好这条记忆。", "setContextNote persists the narrative form");
 }
 
+// ---- 2d. note versioning (schema v18) ----------------------------------------
+console.log("2d. context notes: version grandfathering + backfill set");
+{
+	const vdb = getDb(join(tmp, "notes-v.db"));
+	const vcols = (vdb.prepare("SELECT name FROM pragma_table_info('memories')").all() as { name: string }[]).map((c) => c.name);
+	ok(vcols.includes("context_note_version"), "memories has context_note_version column");
+	const { setContextNote, memoriesNeedingNotes, NOTE_VERSION } = await import("../src/db.ts");
+	const vid = insertMemory(vdb, { kind: "lesson", summary: "版本化测试", content: "内容", origin: "user_stated", confidence: 0.9, keywords: [] }, { owner: "default", cwd: null });
+	ok(memoriesNeedingNotes(vdb).some((m) => m.id === vid), "memory without note is in the backfill set");
+	setContextNote(vdb, vid, "你定下了版本化测试这条教训。");
+	ok(!memoriesNeedingNotes(vdb).some((m) => m.id === vid), "setContextNote stamps NOTE_VERSION, leaving the backfill set");
+	const vrow = vdb.prepare("SELECT context_note_version FROM memories WHERE id = ?").get(vid) as { context_note_version: number };
+	ok(vrow.context_note_version === NOTE_VERSION, "note version equals current NOTE_VERSION");
+}
+
 // ---- 2b. token accounting ----------------------------------------------------
 console.log("2b. token accounting: cached split + per-model aggregation");
 {
