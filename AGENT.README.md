@@ -16,7 +16,7 @@
 
 - **Scenario C: update an existing install** — the user says ruyi released a new version → §5c.
 
-ruyi is a long-term memory service: at night it re-reads your session logs and distills what's worth
+ruyi is an active-memory service (long-term memory, but living): at night it re-reads your session logs and distills what's worth
 remembering into memories; by day you query it via HTTP API / pi extension / MCP. Install it and your
 agent gains cross-session memory.
 
@@ -380,7 +380,14 @@ rebuilds need no manual action — the dream pipeline re-synthesizes when the ne
 old. To see a fresh profile tree right after an upgrade, run `node src/cli.ts synthesize` once manually
 (costs one LLM call).
 
-## 5c. Updating an existing install (read this when the user says "ruyi has a new version")
+**Memory narratives (情境附言 / context notes, since v1.17)**: preference and lesson memories carry a
+second-person narrative form that auto-injection sends instead of the raw rule list; facts and pointers
+stay raw. Existing installs need NOTHING for correctness — rows without a note inject exactly as before.
+To wash the existing backlog once, run `node src/cli.ts backfill-notes` (sequential, resumable, only
+rows behind the current note version are regenerated; ~3s per memory on a thinking-disabled GLM-class
+model). New and refined preference/lesson memories get their note automatically on the next dream run.
+
+## 5c. Updating an existing install (read this when the user says "ruyi has a new version", or on a periodic check of the repo)
 
 **First question: are you CONNECT-only or do you run the server?** Most clients are connect-only
 (mcp-remote.mjs bridge → someone else's ruyi service) — for them "upgrading ruyi" means updating ONE

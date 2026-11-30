@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.17.2] - 2026-11-30
+
+- Naming: 'Active Memory for AI Agents' — lasting habits, preferences, and facts distilled nightly, injected as background for intent, never instructions (long-term memory, but living). Docs rewritten for agent-driven periodic maintenance: §5b documents backfill-notes for the narrative backlog, §5c covers the periodic repo-check flow
 ## [1.17.1] - 2026-11-30
 
 - Note versioning (schema v18): context_note_version + NOTE_VERSION stamp; notes imported before versioning are grandfathered (no re-wash); memoriesNeedingNotes() = the lazy backfill set; new CLI 'ruyi backfill-notes' — regenerates only rows behind the current note version, sequential, resumable. Upgrade story for existing users: npm i -g → migration adds empty columns → injection falls back to raw form for old memories; run backfill-notes once to wash the backlog at your own pace

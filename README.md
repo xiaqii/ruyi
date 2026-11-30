@@ -1,9 +1,11 @@
-# Ruyi — Cross-Conversation Memory for AI Agents
+# Ruyi — Active Memory for AI Agents
 
 You use PI / Claude Code / OpenCode — you got a smart agent.
 You use Ruyi with them — you got a Jarvis~
 
-It reads your session logs overnight, learns how you think and what you prefer, and brings it to every new conversation. No vector database. No embeddings. One Node process, one SQLite file.
+Not a transcript warehouse. **Active memory**: it reads your session logs overnight, dreams on them, and brings the distilled you — your lasting habits, preferences, and facts — into every new conversation as background for understanding your intent. No vector database. No embeddings. One Node process, one SQLite file.
+
+(If you're looking for "long-term memory for agents" — this is that, but living: it selects by day and distills by night instead of just storing.)
 
 ## Install
 
