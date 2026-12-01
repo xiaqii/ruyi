@@ -179,8 +179,10 @@ export function buildBody(llm: ResolvedLlm, opts: CompleteOptions, fixes: Set<st
 		// silently IGNORES it (verified: reasoning_tokens still returned). Its real
 		// switch is the Anthropic-shaped thinking object even on /v1/chat/completions;
 		// with thinking disabled it also requires temperature=0.6 (tier config).
+		// Zhipu's coding endpoint (open.bigmodel.cn) behaves the same way (measured
+		// 2026-11-30: thinking object works, 2.9s vs a 41s reasoning loop).
 		if (llm.thinking === "off" && !fixes.has("thinking")) {
-			if (llm.baseUrl.includes("api.kimi.com/coding")) body.thinking = { type: "disabled" };
+			if (llm.baseUrl.includes("api.kimi.com/coding") || llm.baseUrl.includes("open.bigmodel.cn")) body.thinking = { type: "disabled" };
 			else body.enable_thinking = false;
 		} else if (!fixes.has("thinking") && typeof llm.thinking === "number") {
 			body.thinking = { type: "enabled", budget_tokens: llm.thinking };

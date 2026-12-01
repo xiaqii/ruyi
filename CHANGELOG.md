@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.17.3] - 2026-12-01
+
+- Zhipu coding endpoint joins the thinking-object branch: buildBody sends thinking:{type:disabled} for open.bigmodel.cn (enable_thinking is ignored there — measured 2.9s vs 41s reasoning loop; smoke-pinned). With probe/recall slots configured thinking:off, per-turn injection drops to ~2.4s end-to-end
 ## [1.17.2] - 2026-11-30
 
 - Naming: 'Active Memory for AI Agents' — lasting habits, preferences, and facts distilled nightly, injected as background for intent, never instructions (long-term memory, but living). Docs rewritten for agent-driven periodic maintenance: §5b documents backfill-notes for the narrative backlog, §5c covers the periodic repo-check flow

@@ -338,6 +338,8 @@ rmSync(tmp, { recursive: true, force: true });
 	ok(JSON.stringify(budget.thinking) === JSON.stringify({ type: "enabled", budget_tokens: 2048 }), "numeric thinking becomes an explicit budget");
 	const other = buildBody({ ...base, baseUrl: "https://dashscope.example/compatible-mode", thinking: "off" }, { system: "s", user: "u", step: "pick" }, new Set());
 	ok(other.enable_thinking === false, "non-Kimi openai endpoints use enable_thinking:false");
+	const zhipu = buildBody({ ...base, baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4", thinking: "off" }, { system: "s", user: "u", step: "probe-pick" }, new Set());
+	ok(JSON.stringify(zhipu.thinking) === JSON.stringify({ type: "disabled" }), "zhipu coding endpoint uses the thinking object (enable_thinking is ignored there)");
 }
 
 // Tier routing: long whole-store rewrites must not silently follow a cheaper
