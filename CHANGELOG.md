@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.17.4] - 2026-12-05
+
+- opencode connect path documented: examples/opencode/opencode.jsonc now shows both variants (local stdio MCP vs remote bridge with RUYI_URL/RUYI_TOKEN env); AGENT.README opencode section spells out the timing fact agents get asked ('will my current chat be remembered?') — the bridge is query-only and never uploads the conversation, today's talk becomes memory after session sync + nightly dream; bridge header tool list corrected to the three-tool surface (verified live: tools/list + recall-by-ids)
 ## [1.17.3] - 2026-12-01
 
 - Zhipu coding endpoint joins the thinking-object branch: buildBody sends thinking:{type:disabled} for open.bigmodel.cn (enable_thinking is ignored there — measured 2.9s vs 41s reasoning loop; smoke-pinned). With probe/recall slots configured thinking:off, per-turn injection drops to ~2.4s end-to-end

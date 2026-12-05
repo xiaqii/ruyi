@@ -14,8 +14,9 @@
  *     -- node C:\path\to\mcp-remote.mjs
  * opencode: same command in the mcp.local entry's "command" array; env via "environment".
  *
- * Tools mirror the local MCP server (API.md is the contract): recall / list /
- * get / ingest / remember / admin.
+ * Tools mirror the local MCP server (API.md is the contract): recall (search
+ * and get entries back; pass ids/profile_ids for a zero-LLM direct fetch) /
+ * remember / admin.
  */
 
 const BASE = (process.env.RUYI_URL ?? "").replace(/\/+$/, "");

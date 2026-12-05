@@ -212,8 +212,10 @@ Claude Code.
 
 ### You are opencode
 
-The pre-built config is `examples/opencode/opencode.jsonc`; merge it into
-`~/.config/opencode/opencode.jsonc` (adjust the path to the repo's absolute path):
+The pre-built config is `examples/opencode/opencode.jsonc` (both variants, with notes); merge the one
+that matches into `~/.config/opencode/opencode.jsonc`.
+
+**This machine runs ruyi** (stdio MCP over the local DB):
 
 ```jsonc
 {
@@ -227,8 +229,30 @@ The pre-built config is `examples/opencode/opencode.jsonc`; merge it into
 }
 ```
 
+**This machine only connects to a remote ruyi** (no install — the single-file bridge over HTTPS):
+
+```jsonc
+{
+  "mcp": {
+    "ruyi": {
+      "type": "local",
+      "command": ["node", "<path>/mcp-remote.mjs"],
+      "environment": { "RUYI_URL": "https://ruyi.example.com", "RUYI_TOKEN": "<token>" },
+      "enabled": true
+    }
+  }
+}
+```
+
 After restarting opencode, three tools should appear in the tool list: `ruyi_recall`, `ruyi_remember`,
 `ruyi_admin` (opencode adds the `ruyi_` prefix automatically).
+
+**What opencode does and does not get, timing-wise** (tell the user this if they ask "will my current
+chat be remembered?"): the bridge is query-only — it never uploads the conversation. Everything already
+in the store is recallable immediately; what the user discusses today becomes memory only after session
+sync (`examples/sync-sessions.mjs`, pushes finished on-disk logs) and the nightly dream. opencode has no
+per-turn injection hook like pi/Claude Code, so the model itself calls `ruyi_recall` when a question
+depends on who the user is — the tool description teaches when.
 
 ### You are on a machine without ruyi (remote access)
 

@@ -1,4 +1,14 @@
-// opencode MCP registration — merge into ~/.config/opencode/opencode.jsonc with the repo's absolute path.
+// opencode MCP registration — merge into ~/.config/opencode/opencode.jsonc.
+//
+// TWO variants. Pick ONE:
+//
+// (A) This machine RUNS ruyi (git clone / npm -g): stdio MCP over the local DB.
+// (B) This machine only CONNECTS to a remote ruyi (e.g. https://ruyi.jjjs.top):
+//     the single-file bridge examples/mcp-remote.mjs, HTTPS + bearer token.
+//     Nothing is installed here; updating = re-download that one file.
+//     The bridge self-refreshes weekly from the server's /clients endpoint.
+
+// ----- (A) local server on this machine -----
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
@@ -9,3 +19,29 @@
     }
   }
 }
+
+// ----- (B) connect-only: remote ruyi via the bridge -----
+// {
+//   "$schema": "https://opencode.ai/config.json",
+//   "mcp": {
+//     "ruyi": {
+//       "type": "local",
+//       "command": ["node", "/ABSOLUTE/PATH/TO/mcp-remote.mjs"],
+//       "environment": {
+//         "RUYI_URL": "https://ruyi.example.com",
+//         "RUYI_TOKEN": "paste-token-here"
+//       },
+//       "enabled": true
+//     }
+//   }
+// }
+//
+// What you get: ruyi_recall / ruyi_remember / ruyi_admin (opencode adds the
+// ruyi_ prefix). The bridge is QUERY-ONLY about conversations: nothing you type
+// is uploaded by it. Conversations become memories only through session sync
+// (examples/sync-sessions.mjs), which pushes finished on-disk session logs and
+// is distilled by the nightly dream — so what you discuss today is recallable
+// tomorrow, while everything already in the store is available right now.
+// opencode has no per-turn injection hook like pi/Claude Code; the model calls
+// ruyi_recall itself when a question depends on who you are (the tool
+// description teaches when).
