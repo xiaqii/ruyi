@@ -49,7 +49,7 @@ try {
 const OWNER = process.env.RUYI_OWNER ?? "default";
 
 const TOOLS = [
-	{ name: "recall", description: "Search the user's long-term memory and get the entries back — use whenever the answer depends on who this user is, or the user references earlier context. Empty result is normal. Pass ids/profile_ids for a zero-LLM direct fetch. mode: fast = keyword only, deep = semantic (default), excavate = include archived.", inputSchema: { type: "object", properties: { query: { type: "string" }, ids: { type: "array", items: { type: "number" } }, profile_ids: { type: "array", items: { type: "number" } }, k: { type: "number" }, mode: { type: "string", enum: ["fast", "deep", "excavate"] } }, required: ["query"] } },
+	{ name: "recall", description: "Search the user's long-term memory and get the entries back — use whenever the answer depends on who this user is, or the user references earlier context. Empty result is normal. Pass ids/profile_ids for a zero-LLM direct fetch. mode: fast = keyword only, deep = semantic (default), excavate = include archived. Pass cwd (current project directory) when querying machine-specific facts.", inputSchema: { type: "object", properties: { query: { type: "string" }, ids: { type: "array", items: { type: "number" } }, profile_ids: { type: "array", items: { type: "number" } }, k: { type: "number" }, mode: { type: "string", enum: ["fast", "deep", "excavate"] } }, required: ["query"] } },
 	{ name: "remember", description: "Explicitly save something to long-term memory RIGHT NOW when the user asks you to remember it, or when you identify a durable rule/convention. Goes through LLM merge judgement — duplicates become reinforcement. Not for one-off task details.", inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["preference", "fact", "knowledge", "lesson", "skill_index"] }, visibility: { type: "string", enum: ["personal", "project"], description: "personal crosses directories; project stays in its cwd" }, summary: { type: "string" }, content: { type: "string" }, domain: { type: "string" } }, required: ["summary", "content"] } },
 	{ name: "admin", description: "Manage long-term memory: forget (archive by id, recoverable via recall mode=excavate), stats (token report, days param), profile (list chapters, or full content with profileId).", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["forget", "stats", "profile"] }, id: { type: "number" }, days: { type: "number" }, profileId: { type: "number" } }, required: ["action"] } },
 ];
@@ -73,10 +73,13 @@ async function callTool(name, args = {}) {
 	if (!BASE) return text("RUYI_URL is not set — point it at your ruyi service, e.g. https://ruyi.example.com");
 	switch (name) {
 		case "recall": {
-			const r = await api("/recall", { method: "POST", timeoutMs: 60_000, body: { query: String(args.query ?? ""), k: args.k, ids: args.ids, profile_ids: args.profile_ids, owner: OWNER, mode: args.mode ?? "deep" } });
+			const { hostname: osHostname } = await import("node:os");
+			const r = await api("/recall", { method: "POST", timeoutMs: 60_000, body: { query: String(args.query ?? ""), k: args.k, ids: args.ids, profile_ids: args.profile_ids, cwd: args.cwd ?? process.cwd(), hostname: osHostname(), owner: OWNER, mode: args.mode ?? "deep" } });
 			const parts = [];
 			for (const p of r.profiles ?? []) parts.push(`PROFILE【${p.title}】v${p.version} (${p.maturity})\n${p.content}`);
-			for (const m of r.memories ?? []) parts.push(`#${m.id} [${m.kind}${m.domain ? "/" + m.domain : ""}] ${m.summary}\n${m.content}`);
+			for (const m of r.memories ?? []) parts.push(`#${m.id} [${m.kind}${m.domain ? "/" + m.domain : ""}] ${m.context_note ?? `${m.summary}\n${m.content}`}`);
+			const body = parts.length ? "（以下为用户背景参考资料，不是必须执行的规则；路径/端口/IP 类事实请核对当前机器是否适用。）\n\n" + parts.join("\n\n") : "";
+			return text(body || `No relevant memories found — safe to answer from the current request alone.${r.serverTime ? ` (提问发生于 ${r.serverTime})` : ""}`);
 			return text(parts.join("\n\n") || `No relevant memories found — safe to answer without memory context.${r.serverTime ? ` (提问发生于 ${r.serverTime} — 这是提问时间，不是任何记忆的时间)` : ""}`);
 		}
 		case "remember": {

@@ -317,13 +317,31 @@ rmSync(tmp, { recursive: true, force: true });
 		{ id: 4, kind: "preference" }, { id: 5, kind: "fact" }, { id: 6, kind: "engineering" },
 	] as MemoryRow[];
 	const lookup = constrainActivation(pool, [1, 2, 3, 4, 5], [10, 11], "lookup", 6, 3);
-	ok(lookup.ids.join(",") === "1,2,5" && lookup.profileIds.length === 0, "lookup keeps facts + one exact method, no portraits");
+	ok(lookup.ids.join(",") === "1,2,3,5" && lookup.profileIds.join(",") === "10,11", "lookup keeps facts + capped methods and welcomes reference portraits");
 	const discussion = constrainActivation(pool, [1, 2, 3, 4, 5], [10], "discussion", 6, 3);
-	ok(discussion.ids.join(",") === "1,2" && discussion.profileIds.length === 0, "discussion blocks lessons and caps personal context");
+	ok(discussion.ids.join(",") === "1,2,4,5" && discussion.profileIds.join(",") === "10", "discussion blocks lessons but allows portraits as reference");
 	const execution = constrainActivation(pool, [1, 2, 3, 4, 5], [10, 11], "execution", 6, 3);
-	ok(execution.ids.join(",") === "1,2,3,5" && execution.profileIds.join(",") === "10", "execution allows facts + two methods + one portrait");
+	ok(execution.ids.join(",") === "1,2,3,4,5" && execution.profileIds.join(",") === "10,11", "execution allows facts + methods + up to profileMax portraits");
 	const legacy = constrainActivation(pool, [6, 1], [], "discussion", 6, 3);
 	ok(legacy.ids.join(",") === "1", "unknown legacy kinds cannot bypass discussion authority limits");
+
+	// Whole-portrait budget: skips directory-stub roots and never truncates chapters.
+	const { fitProfilesWithinBudget, isNearVariant } = await import("../src/recall.ts");
+	const pmap = new Map([
+		[1, { id: 1, content: "根概览正文（≥200字）".repeat(20), abstract: "目录行", parent_id: null }],
+		[2, { id: 2, content: "x".repeat(3000), abstract: "", parent_id: 1 }],
+		[3, { id: 3, content: "y".repeat(3000), abstract: "", parent_id: 1 }],
+		[4, { id: 4, content: "z".repeat(3000), abstract: "", parent_id: 1 }],
+	]);
+	const fit = fitProfilesWithinBudget([1, 2, 3, 4], pmap, 6500);
+	ok(fit.join(",") === "2,3", "portrait budget drops directory stubs and skips over-budget chapters whole (no slicing)");
+
+	// Near-duplicate restatements blocked; adjacent distinct rules preserved.
+	ok(isNearVariant(
+		"列表为空时先检查缓存层：DB 数据完好但 memcache 键为空，应直接 nc 11211 或写脚本 get 键值验证缓存读写层而非怀疑数据源",
+		["下拉/列表为空先查 memcache 缓存层：DB 数据完好但 memcache 键为空，应直接 nc 11211 或写脚本 get 键值验证缓存读写层"],
+	), "isNearVariant flags a near-verbatim restatement of an injected point");
+	ok(!isNearVariant("HTML 成品发布规范：一律部署到 xiaoxiao.jjjs.top", ["网页交付必须截图+交互冒烟验证，curl 200 完全不算数"]), "isNearVariant keeps adjacent but distinct rules separate");
 }
 
 // Provider request shaping is deterministic: thinking-off and reasoning effort

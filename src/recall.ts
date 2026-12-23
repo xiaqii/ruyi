@@ -1,3 +1,4 @@
+import { hostname as osHostname } from "node:os";
 import { loadConfig } from "./config.ts";
 import {
 	ftsSearchScored,
@@ -119,7 +120,7 @@ export function constrainActivation(
 	const byId = new Map(pool.map((m) => [m.id, m]));
 	const out: number[] = [];
 	let prescriptive = 0;
-	const prescriptiveCap = mode === "execution" ? 2 : 1;
+	const prescriptiveCap = mode === "execution" ? 3 : 2;
 	for (const id of ids) {
 		const m = byId.get(id);
 		if (!m) continue;
@@ -131,9 +132,65 @@ export function constrainActivation(
 			prescriptive++;
 		}
 		out.push(id);
-		if (out.length >= limit || (mode === "discussion" && out.length >= 2)) break;
+		if (out.length >= limit) break;
 	}
-	return { ids: out, profileIds: mode === "execution" ? profileIds.slice(0, Math.min(1, profileMax)) : [] };
+	// Portraits are reference background on how this person thinks — allowed in
+	// every mode, up to profileMax (caller enforces a total size budget).
+	return { ids: out, profileIds: profileIds.slice(0, profileMax) };
+}
+
+/** Char-bigram Jaccard similarity on normalized summary text. */
+function bigrams(s: string): Set<string> {
+	const clean = s.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, "");
+	const out = new Set<string>();
+	for (let i = 0; i < clean.length - 1; i++) out.add(clean.slice(i, i + 2));
+	return out;
+}
+
+export function isNearVariant(summary: string, injectedSummaries: string[], threshold = 0.62): boolean {
+	// Overlap coefficient (|A∩B| / min(|A|,|B|)): catches a short restatement of
+	// a long injected point. Threshold 0.62 is deliberately high so adjacent
+	// but DISTINCT rules sharing vocabulary are never suppressed by code
+	// (topic-level variants are rejected by the selector via ALREADY INJECTED).
+	const a = bigrams(summary);
+	if (a.size < 4) return false;
+	for (const s of injectedSummaries) {
+		const b = bigrams(s);
+		if (b.size < 4) continue;
+		let inter = 0;
+		for (const g of a) if (b.has(g)) inter++;
+		if (inter / Math.min(a.size, b.size) >= threshold) return true;
+	}
+	return false;
+}
+
+/** Select whole portrait chapters within a character budget (~4000 tokens).
+ *  Never truncates content; drops directory-stub roots that carry only abstract text. */
+export function fitProfilesWithinBudget<T extends { id: number; content: string; abstract: string; parent_id: number | null }>(
+	ids: number[],
+	byId: Map<number, T>,
+	budgetChars = 6500,
+): number[] {
+	const out: number[] = [];
+	let used = 0;
+	// Never inject a domain's overview root together with its own detail child —
+	// that is near-duplicate content. Prefer the concrete child card.
+	const chosenChildrenParents = new Set<number>();
+	for (const id of ids) {
+		const p = byId.get(id);
+		if (p?.parent_id) chosenChildrenParents.add(p.parent_id);
+	}
+	for (const id of ids) {
+		const p = byId.get(id);
+		if (!p) continue;
+		if (!p.parent_id && chosenChildrenParents.has(p.id)) continue;
+		if (!p.parent_id && p.content.trim().length < 200) continue;
+		const len = p.content.length;
+		if (used > 0 && used + len > budgetChars) continue;
+		out.push(id);
+		used += len;
+	}
+	return out;
 }
 
 const PERSONAL_KINDS = new Set(["preference", "fact", "knowledge"]);
@@ -244,12 +301,15 @@ function gatherChannels(
 	owner: string,
 	scope: RecallScope,
 	cwd: string | null,
+	includeInternal = false,
 ): CandidatePool {
 	const rows = db
 		.prepare(`SELECT * FROM memories WHERE status = 'active' AND owner = ?`)
 		.all(owner) as unknown as MemoryRow[];
 	const out: MemoryRow[] = [];
 	for (const m of rows) {
+		// ruyi 自身架构/注入参数史只在明确讨论 ruyi 时出场，日常编程不抢位。
+		if (!includeInternal && m.domain === "ruyi-internal") continue;
 		if (!scopeOk(m, scope, cwd)) continue;
 		out.push(m);
 	}
@@ -546,17 +606,21 @@ export async function probeHierarchical(
 	owner: string,
 	cwd: string | null = null,
 	scope?: RecallScope,
+	opts?: { alreadyText?: string; hostname?: string; memoryCap?: number; profileCap?: number },
 ): Promise<ProbeResult> {
 	const startedAt = Date.now();
 	const config = loadConfig();
 	const db = getDb(config.dbPath);
 	const effectiveScope = scope ?? config.recall.defaultScope;
-	const allProfiles = listProfiles(db, owner).filter((p) => p.status === "active");
+	const wantsInternal = /\bruyi\b|如忆/i.test(question);
+	const allProfiles = listProfiles(db, owner).filter((p) => p.status === "active" && (wantsInternal || !(p.theme ?? "").startsWith("internal/")));
 	const byProfile = new Map(allProfiles.map((p) => [p.id, p]));
 	const roots = allProfiles.filter((p) => !p.parent_id);
 	if (roots.length === 0) return probeFlat(question, owner, cwd, effectiveScope);
 
-	const pool = gatherChannels(db, owner, effectiveScope, cwd).rows;
+	const pool = gatherChannels(db, owner, effectiveScope, cwd, wantsInternal).rows;
+	const memoryCap = opts?.memoryCap ?? 6;
+	const profileCap = opts?.profileCap ?? 3;
 
 	// L0: the total portrait is just the root cards — thin but complete.
 	const rootListing = roots
@@ -658,9 +722,15 @@ export async function probeHierarchical(
 			return `[id ${p.id}] ${parent ? `${parent.title} / ` : ""}${p.title} — ${p.abstract || clip(p.content.replace(/\s+/g, " "), 80)}`;
 		})
 		.join("\n");
+	// Environment block lets the selector reject machine-specific facts that
+	// belong to ANOTHER machine/server than the one the user is on right now.
+	const envBlock = `ENVIRONMENT OF THIS CONVERSATION (facts about hardware/software/paths/IPs/topology must belong to THIS machine or project):\ncwd: ${cwd ?? "(not given)"}\nhost: ${opts?.hostname ?? osHostname()}`;
+	const alreadyBlock = opts?.alreadyText
+		? `\n\nALREADY INJECTED IN THIS CONVERSATION (never pick these, and never pick a reworded variant of the same point):\n${opts.alreadyText}`
+		: "";
 	const leaf = await completeJson<{ ids?: unknown; profile_ids?: unknown }>({
 		system: loadPrompt("probe-leaf"),
-		user: `SPECIALIST PORTRAITS:\n${profileListing || "(none)"}\n\nMEMORY POINTERS (including direct-search and unwoven bypass candidates):\n${memoryListing || "(none)"}\n\nACTIVATION MODE:\n${activation}\n\nQUESTION:\n${question}\n\nPick at most 5 memory ids and up to 3 profile ids.`,
+		user: `SPECIALIST PORTRAITS:\n${profileListing || "(none)"}\n\nMEMORY POINTERS (including direct-search and unwoven bypass candidates):\n${memoryListing || "(none)"}\n\nACTIVATION MODE:\n${activation}\n\n${envBlock}\n\nQUESTION:\n${question}\n${alreadyBlock}\n\nPick up to ${memoryCap} memory ids and up to ${profileCap} profile ids (prefer the 1-2 most on-point portrait cards; give the specific machine ledger card when asked about a machine).`,
 		step: "probe-pick",
 	});
 	const coerce = (arr: unknown) => (Array.isArray(arr) ? arr : []).map(Number).filter(Number.isInteger);
@@ -673,7 +743,9 @@ export async function probeHierarchical(
 	};
 	const ids = [...chosen.filter(isFreshExplicit), ...chosen.filter((id) => !isFreshExplicit(id))];
 	const profileIds = [...new Set(coerce(leaf.profile_ids).filter((id) => shelfProfiles.has(id)))];
-	const activated = constrainActivation(candidates, ids, profileIds, activation, 5, 3);
+	// Budgeted portrait selection (whole chapters, no mid-text truncation).
+	const budgetedProfiles = fitProfilesWithinBudget(profileIds, byProfile, 6500);
+	const activated = constrainActivation(candidates, ids, budgetedProfiles, activation, memoryCap, profileCap);
 	const result = probeResult(db, candidates, activated, activation);
 	logRecall(db, {
 		owner, query: question, mode: "probe", hits: result.hints.length, latencyMs: Date.now() - startedAt,
@@ -786,7 +858,7 @@ export async function recall(
 	cwd: string | null = null,
 	scope?: RecallScope,
 	mode: RecallMode = "deep",
-	opts?: { conversation?: string; auto?: boolean; ids?: number[]; profileIds?: number[] },
+	opts?: { conversation?: string; auto?: boolean; ids?: number[]; profileIds?: number[]; hostname?: string },
 ): Promise<RecallResult> {
 	const startedAt = Date.now();
 	const config = loadConfig();
@@ -850,7 +922,7 @@ export async function recall(
 	// (hundreds of items) the whole listing fits, so the worst failure of the
 	// gated design (a good memory never entering the pool) is structurally
 	// gone. FTS survives only in mode=fast/excavate and as degraded fallback.
-	let pool = gatherChannels(db, owner, effectiveScope, cwd);
+	let pool = gatherChannels(db, owner, effectiveScope, cwd, /\bruyi\b|如忆/i.test(contextQuery));
 
 	// Dedup pre-filter + LLM short-circuit: if every candidate was already
 	// injected into this conversation, the LLM could only pick repeats —
@@ -885,7 +957,25 @@ export async function recall(
 	let hier: { ids: number[]; profileIds: number[]; activation: ActivationMode } | null = null;
 	let activation: ActivationMode = fallbackActivation(contextQuery);
 	try {
-		const h = await probeHierarchical(contextQuery, owner, cwd, effectiveScope);
+		// Give the router/selector the ledger of what this conversation ALREADY has:
+		// without it the leaf selector keeps picking reworded variants of injected points.
+		let alreadyText: string | undefined;
+		if (ledger && ledger.size > 0) {
+			const lines: string[] = [];
+			const mIds = [...ledger].filter((x) => x.startsWith("m:")).map((x) => Number(x.slice(2))).slice(0, 60);
+			for (const m of getByIds(db, mIds)) lines.push(`[memory #${m.id}] ${m.summary}`);
+			for (const k of [...ledger].filter((x) => x.startsWith("p:")).slice(0, 20)) {
+				const p = getProfile(db, Number(k.slice(2)));
+				if (p) lines.push(`[portrait #${p.id}] ${p.title} — ${p.abstract}`);
+			}
+			if (lines.length) alreadyText = lines.join("\n");
+		}
+		const h = await probeHierarchical(contextQuery, owner, cwd, effectiveScope, {
+			alreadyText,
+			hostname: opts?.hostname,
+			memoryCap: opts?.auto ? 4 : 6,
+			profileCap: opts?.auto ? 2 : 3,
+		});
 		activation = h.activation ?? activation;
 		hier = { ids: h.hints.map((x) => x.id).filter((id) => pool.rows.some((m) => m.id === id) && !ledger?.has(`m:${id}`)), profileIds: h.profiles.map((p) => p.id).filter((id) => !ledger?.has(`p:${id}`)), activation };
 		if (hier.ids.length === 0 && hier.profileIds.length === 0) {
@@ -946,8 +1036,23 @@ export async function recall(
 	// fresh summary costs ~80 output tokens and zero extra calls.
 	if (turn && gist?.trim()) setTopicSummary(db, turn.topicId, gist.trim(), turn.replyId);
 
+	let finalMemories = getByIds(db, ids.slice(0, limit)).filter((m) => m.owner === owner);
+	// Code-level backstop against "similar, reworded repeats" from earlier turns
+	// in this conversation (ledger entries already deduped by id upstream).
+	let variantSuppressed = 0;
+	if (ledger && ledger.size > 0 && finalMemories.length > 0) {
+		const injIds = [...ledger].filter((x) => x.startsWith("m:")).map((x) => Number(x.slice(2))).slice(0, 120);
+		const injSummaries = getByIds(db, injIds).map((m) => m.summary);
+		const kept: MemoryRow[] = [];
+		for (const m of finalMemories) {
+			if (isNearVariant(m.summary, injSummaries)) variantSuppressed++;
+			else kept.push(m);
+		}
+		finalMemories = kept;
+		suppressed += variantSuppressed;
+	}
 	const result = {
-		memories: getByIds(db, ids.slice(0, limit)).filter((m) => m.owner === owner),
+		memories: finalMemories,
 		profiles: profileIds
 			.map((id) => getProfile(db, id))
 			.filter((p): p is ProfileRow => !!p && p.owner === owner)

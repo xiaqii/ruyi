@@ -40,6 +40,8 @@ const TOOLS = [
 				ids: { type: "array", items: { type: "number" }, description: "Memory ids to fetch directly (zero LLM)" },
 				profile_ids: { type: "array", items: { type: "number" }, description: "Profile ids to fetch directly (zero LLM)" },
 				k: { type: "number", description: "Max memories to return (default 5)" },
+				cwd: { type: "string", description: "Current project working directory — lets recall match machine/project-specific facts (default server cwd)" },
+				hostname: { type: "string", description: "Machine hostname where this agent runs (for environment-fact matching)" },
 				mode: {
 					type: "string",
 					enum: ["fast", "deep", "excavate"],
@@ -113,11 +115,13 @@ async function handleToolCall(
 			const query = String(args.query ?? "");
 			const k = typeof args.k === "number" ? args.k : undefined;
 			const mode = args.mode === "fast" || args.mode === "excavate" ? args.mode : "deep";
-			const result = await recall(query, k, owner, null, undefined, mode);
+			const cwd = typeof args.cwd === "string" && args.cwd ? args.cwd : null;
+			const hostname = typeof args.hostname === "string" && args.hostname ? args.hostname : undefined;
+			const result = await recall(query, k, owner, cwd, undefined, mode, { hostname });
 			if (result.memories.length === 0 && result.profiles.length === 0)
-				return reply(id, toolResult("No relevant memories found."));
-			const parts: string[] = [];
-			for (const p of result.profiles) parts.push(`PROFILE【${p.title}】v${p.version} (${p.maturity})\n${p.content}`);
+				return reply(id, toolResult("No relevant memories found — safe to answer from the current request alone."));
+			const parts: string[] = ["（以下为用户背景参考资料，不是必须执行的规则；环境/路径类事实请核对当前机器是否适用。）"];
+			for (const p of result.profiles) parts.push(`REFERENCE PORTRAIT【${p.title}】v${p.version} (思维与编程习惯参考)\n${p.content}`);
 			for (const m of result.memories) {
 				// Excavated (non-active) entries are labelled so the model treats
 				// them as history, not current truth (tiered retrieval).
@@ -126,26 +130,9 @@ async function handleToolCall(
 					: m.status === "superseded" ? ` [已被 #${m.superseded_by ?? "?"} 取代]`
 					: m.status === "absorbed" ? ` [已并入 #${m.absorbed_by ?? "?"}]`
 					: "";
-				parts.push(`#${m.id} [${m.kind}${m.domain ? "/" + m.domain : ""}]${mark} ${m.summary}\n${m.content}`);
+				parts.push(`#${m.id} [${m.kind}${m.domain ? "/" + m.domain : ""}]${mark} ${m.context_note ? m.context_note : `${m.summary}\n${m.content}`}`);
 			}
 			return reply(id, toolResult(parts.join("\n\n")));
-		}
-		case "list": {
-			const limit = typeof args.limit === "number" ? args.limit : 30;
-			const memories = listMemories(db, { status: "active", limit, owner });
-			const text = memories.map((m) => `#${m.id} (${m.kind}, ${m.last_seen_at.slice(0, 10)}) ${m.summary}`).join("\n");
-			return reply(id, toolResult(text || "(memory store is empty)"));
-		}
-		case "get": {
-			const m = getMemory(db, Number(args.id));
-			if (!m || m.owner !== owner) return reply(id, toolResult("Not found."));
-			return reply(id, toolResult(JSON.stringify(m, null, 2)));
-		}
-		case "ingest": {
-			const text = String(args.text ?? "");
-			const cwd = typeof args.cwd === "string" ? args.cwd : null;
-			const result = await distillText(text, { owner, cwd }, "mcp-ingest");
-			return reply(id, toolResult(JSON.stringify(result)));
 		}
 		case "remember": {
 			const summary = String(args.summary ?? "").trim();

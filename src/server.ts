@@ -201,6 +201,7 @@ export function startServer(overrides?: { host?: string; port?: number; authToke
 					auto,
 					ids,
 					profileIds,
+					hostname: typeof body.hostname === "string" ? body.hostname.slice(0, 120) : undefined,
 				});
 				// A store map is a dense, prescriptive portrait of its own. It must
 				// not bypass activation policy on routine recall/auto-injection.

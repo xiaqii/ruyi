@@ -56,7 +56,9 @@ Tell your agent both keys when installing; `ruyi doctor` verifies live and warns
 
 1. **Daytime — select.** A thin index of root portraits routes the question to one or two specialist shelves; a cheap thinking-off model then compares only those chapter cards and memory pointers. Direct full-text hits and not-yet-woven memories bypass the hierarchy, so a routing miss can never hide a memory. The final content fetch is SQL, not another LLM call.
 2. **Night — distill.** A stronger model re-reads the day's session logs: extracts lessons, merges duplicates, archives the stale. Duplicates become reinforcement, not clutter.
-3. **Weekly — write the book.** Everything worth keeping gets distilled into profile chapters: your identity card, your working style, your health, your craft domains. Memories are raw material; **profiles are the product**.
+3. **Weekly — write the book.** Everything worth keeping gets distilled into a compact portrait tree: ~6 domain cards and ~28 dense sub-cards covering machine ledgers (what hardware/software/projects live on each computer and server), programming craft rules, domain skills, and life. Memories are raw material; **profiles are the product** — reference background for understanding you, never rules to obey.
+
+Reorganization keeps history: old portraits are archived (never deleted), the memory store's own self-referential design notes are isolated (`domain="ruyi-internal"`, retrieved only when you ask about ruyi itself), and root overview cards are never injected alongside their own detail cards.
 
 ### Feeding the dream from other machines (session sync)
 

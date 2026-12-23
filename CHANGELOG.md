@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.18.0] - 2026-12-23
+
+- Re-weave portrait tree + tighten injection: 6 root cards (real condensed prose) + 28 focused child cards (5 machine/asset ledgers, 8 programming craft standards, 3 AI engineering incl. 1 isolated ruyi-internal card, 4 game/media, 5 TCM/health, 3 life) replacing 65 scattered chapters (old ones archived, recoverable). ruyi self-design memory isolated under domain='ruyi-internal' and theme='internal/*' — excluded from everyday retrieval unless the question mentions ruyi. Portraits: root overview never co-injected with its child; auto-injection capped at 4 memories + 2 portraits (budget 6500 chars, whole chapters). probe-leaf passes environment (cwd/hostname) and ALREADY INJECTED for variant dedup
 ## [1.17.4] - 2026-12-05
 
 - opencode connect path documented: examples/opencode/opencode.jsonc now shows both variants (local stdio MCP vs remote bridge with RUYI_URL/RUYI_TOKEN env); AGENT.README opencode section spells out the timing fact agents get asked ('will my current chat be remembered?') — the bridge is query-only and never uploads the conversation, today's talk becomes memory after session sync + nightly dream; bridge header tool list corrected to the three-tool surface (verified live: tools/list + recall-by-ids)

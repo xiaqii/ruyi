@@ -27,3 +27,5 @@ wiki/
 inbox/
 inbox-slim/
 inbox-kept/
+config.local.json
+config.local.json.bak*
